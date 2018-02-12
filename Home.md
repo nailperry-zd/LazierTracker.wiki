@@ -1,4 +1,4 @@
-## 应用于Android无埋点的Gradle插件解析
+# 应用于Android无埋点的Gradle插件解析
 
 个人是比较严重的拖延症患者，插件其实早在一年前就开发好了，然后一直想写一篇总结性的技术文章梳理一下整个摸索过程，结果一直拖拖拖~到现在😏。
 
@@ -8,7 +8,7 @@
 - [Gradle Android Plugin 中文手册](https://chaosleong.gitbooks.io/gradle-for-android/content/)
 - [在AndroidStudio中自定义Gradle插件](在AndroidStudio中自定义Gradle插件)。
 
-### 这个插件用来做什么？
+## 这个插件用来做什么？
 
 试想一下我们代码埋点的过程：首先定位到事件响应函数，例如Button的onClick函数，然后在该事件响应函数中调用SDK数据搜集接口。
 
@@ -26,7 +26,7 @@ btnLogin.setOnClickListener(new View.OnClickListener() {
 
 下面，我们介绍使用gradle插件自动在目标响应函数中插入SDK数据搜集代码，达到自动埋点的目的。本文对此的实战即通过字节码插桩，在class文件编译成dex之前（同时也是proguard操作之前），遍历所有要编译的class文件并对其中符合条件的方法进行修改，注入我们要调用的SDK数据搜集代码，从而实现自动埋点的目的。
 
-### 插件是如何与应用关联起来的？
+## 插件是如何与应用关联起来的？
 
 为了方便开发，新建一个Android项目，然后开发只针对当前项目的Gradle插件。针对当前项目开发Gradle插件相对较简单，但必须注意的是：
 
