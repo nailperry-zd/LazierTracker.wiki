@@ -279,28 +279,28 @@ public class TransformTask extends StreamBasedTask implements Context {
     }
 
     ...
-    
+
     @TaskAction
     void transform(final IncrementalTaskInputs incrementalTaskInputs)
             throws IOException, TransformException, InterruptedException {
-            ...
-            ThreadRecorder.get().record(ExecutionType.TASK_TRANSFORM, executionInfo,
-			        getProject().getPath(), getVariantName(), new Recorder.Block<Void>() {
-			            @Override
-			            public Void call() throws Exception {
-			
-			                transform.transform(new TransformInvocationBuilder(TransformTask.this)
-			                        .addInputs(consumedInputs.getValue())
-			                        .addReferencedInputs(referencedInputs.getValue())
-			                        .addSecondaryInputs(changedSecondaryInputs.getValue())
-			                        .addOutputProvider(outputStream != null
-			                                ? outputStream.asOutput()
-			                                : null)
-			                        .setIncrementalMode(isIncremental.getValue())
-			                        .build());
-			                return null;
-			            }
-			        });
+        ...
+        ThreadRecorder.get().record(ExecutionType.TASK_TRANSFORM, executionInfo,
+                getProject().getPath(), getVariantName(), new Recorder.Block<Void>() {
+            @Override
+            public Void call() throws Exception {
+
+                transform.transform(new TransformInvocationBuilder(TransformTask.this)
+                        .addInputs(consumedInputs.getValue())
+                        .addReferencedInputs(referencedInputs.getValue())
+                        .addSecondaryInputs(changedSecondaryInputs.getValue())
+                        .addOutputProvider(outputStream != null
+                        ? outputStream.asOutput()
+                        : null)
+                        .setIncrementalMode(isIncremental.getValue())
+                        .build());
+                return null;
+            }
+        });
     }
 }
 ```
@@ -606,60 +606,60 @@ mv.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "
 然后，使用 ClassVisitor 扫描源码class文件（当然也包含MainActivity.class啦），将该语句插到`void onClick(View v)`方法体头部。具体操作请留意代码注释：
 
 ```java
-static class MethodFilterClassVisitor extends ClassVisitor {
-        private String superName
-        private String[] interfaces
-        private ClassVisitor classVisitor
+public class MethodFilterClassVisitor extends ClassVisitor {
+    private String superName
+    private String[] interfaces
+    private ClassVisitor classVisitor
 
-        public MethodFilterClassVisitor(
-                final ClassVisitor cv) {
-            super(Opcodes.ASM5, cv);
-            this.classVisitor = cv
+    public MethodFilterClassVisitor(
+            final ClassVisitor cv) {
+        super(Opcodes.ASM5, cv);
+        this.classVisitor = cv
+    }
+
+    @Override
+    public void visit(int version, int access, String name,
+                      String signature, String superName, String[] interfaces) {
+        Log.logEach('* visit *', Log.accCode2String(access), name, signature, superName, interfaces);
+        this.superName = superName
+        // 记录该类实现了哪些接口
+        this.interfaces = interfaces
+        super.visit(version, access, name, signature, superName, interfaces);
+    }
+
+    @Override
+    public MethodVisitor visitMethod(int access, String name,
+                                     String desc, String signature, String[] exceptions) {
+        MethodVisitor myMv = null;
+        if (interfaces != null && interfaces.length > 0) {
+            // 根据方法名+方法描述判断是否需要修改方法体；
+            // 例如，当前遍历到View的onClick方法时，name是onClick，desc是(Landroid/view/View;)V；
+            // 则满足修改条件onClick(Landroid/view/View;)V
+            if ('onClick(Landroid/view/View;)V' == (name + desc) && interfaces.contains(methodCell.parent)) {
+                try {
+                    MethodVisitor methodVisitor = cv.visitMethod(access, name, desc, signature, exceptions);
+                    myMv = new MethodLogVisitor(methodVisitor) {
+                        @Override
+                        void visitCode() {
+                            super.visitCode();
+                            // 在方法体开头插入自定义埋点代码
+                            methodVisitor.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
+                        }
+                    }
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    myMv = null
+                }
+            }
+
         }
 
-        @Override
-        public void visit(int version, int access, String name,
-                          String signature, String superName, String[] interfaces) {
-            Log.logEach('* visit *', Log.accCode2String(access), name, signature, superName, interfaces);
-            this.superName = superName
-            // 记录该类实现了哪些接口
-            this.interfaces = interfaces
-            super.visit(version, access, name, signature, superName, interfaces);
+        if (myMv != null) {
+            return myMv;
+        } else {
+            return cv.visitMethod(access, name, desc, signature, exceptions);
         }
-
-		@Override
-		public MethodVisitor visitMethod(int access, String name,
-	                                     String desc, String signature, String[] exceptions) {
-	        MethodVisitor myMv = null;
-	        if (interfaces != null && interfaces.length > 0) {
-	        // 根据方法名+方法描述判断是否需要修改方法体；
-	        // 例如，当前遍历到View的onClick方法时，name是onClick，desc是(Landroid/view/View;)V；
-	        // 则满足修改条件onClick(Landroid/view/View;)V
-	            if ('onClick(Landroid/view/View;)V'.equals(name+desc) && interfaces.contains(methodCell.parent)) {
-	                try {
-	                    MethodVisitor methodVisitor = cv.visitMethod(access, name, desc, signature, exceptions);
-	                    myMv = new MethodLogVisitor(methodVisitor) {
-	                        @Override
-	                        void visitCode() {
-	                            super.visitCode();
-	                            // 在方法体开头插入自定义埋点代码
-	                            methodVisitor.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
-	                        }
-	                    }
-	                } catch (Exception e) {
-	                    e.printStackTrace();
-	                    myMv = null
-	                }
-	            }
-	
-	        }
-	
-	        if (myMv != null) {
-	            return myMv;
-	        } else {
-	            return cv.visitMethod(access, name, desc, signature, exceptions);
-	        }
-	    }
+    }
 }
 ```
 
