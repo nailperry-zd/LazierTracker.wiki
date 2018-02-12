@@ -245,7 +245,7 @@ public <T extends Transform> AndroidTask<TransformTask> addTransform(
            transforms.add(transform);
            
            // create the task...
-	        AndroidTask<TransformTask> task = taskRegistry.create(
+           AndroidTask<TransformTask> task = taskRegistry.create(
 	                taskFactory,
 	                new TransformTask.ConfigAction<>(
 	                        scope.getFullVariantName(),
@@ -284,7 +284,7 @@ public class TransformTask extends StreamBasedTask implements Context {
     void transform(final IncrementalTaskInputs incrementalTaskInputs)
             throws IOException, TransformException, InterruptedException {
             ...
-			ThreadRecorder.get().record(ExecutionType.TASK_TRANSFORM, executionInfo,
+            ThreadRecorder.get().record(ExecutionType.TASK_TRANSFORM, executionInfo,
 			        getProject().getPath(), getVariantName(), new Recorder.Block<Void>() {
 			            @Override
 			            public Void call() throws Exception {
@@ -458,14 +458,13 @@ public interface TransformInput {
 
 ## ASM实现无埋点
 
-通过前面的分析，我们已经知道在哪里修改class文件了，然后发现又走不下去了，class文件怎么修改呢？难道我们要自己手动编写字节码指令修改二进制文件？好在有ASM这个库，至于ASM语法等知识并非本文的重点，所以，需要学习或温习的请猛戳系列博文：
+通过前面的分析，我们已经知道在哪里修改class文件了，然后发现又走不下去了，class文件怎么修改呢？难道我们要自己手动编写字节码指令修改二进制文件？好在有ASM这个库，至于ASM语法等知识并非本文的重点，所以，本文只讨论无埋点插件中涉及的部分。需要学习或温习的请猛戳系列博文：
 
 - [深入字节码 -- 使用 ASM 实现 AOP](https://my.oschina.net/u/1166271/blog/162796)
 - [深入字节码 -- 玩转 ASM-Bytecode](https://my.oschina.net/u/1166271/blog/163550)
 - [深入字节码 -- ASM 关键接口 ClassVisitor](https://my.oschina.net/u/1166271/blog/163637)
 - [深入字节码 -- ASM 关键接口 MethodVisitor](https://my.oschina.net/u/1166271/blog/220011)
 
-本文只讨论无埋点插件中涉及的部分。
 
 ### ASM关键知识点
 
@@ -541,7 +540,7 @@ ASM-Bytecode 是一个Eclipse插件，插件的地址请戳[ASM-Bytecode](http:/
 
 也可通过Eclipse Marketplace安装（推荐）
 
-![Eclipse Marketplace安装插件](http://nos.netease.com/knowledge/949a46e9-1e3d-452a-a21d-21e855801492)
+ ![Eclipse Marketplace安装插件](http://nos.netease.com/knowledge/d5a2a5f9-5b77-4ac2-bbd3-bfb388029fe3) 
 
 插件效果如下：
 
@@ -633,9 +632,9 @@ static class MethodFilterClassVisitor extends ClassVisitor {
 	                                     String desc, String signature, String[] exceptions) {
 	        MethodVisitor myMv = null;
 	        if (interfaces != null && interfaces.length > 0) {
-		        // 根据方法名+方法描述判断是否需要修改方法体；
-		        // 例如，当前遍历到View的onClick方法时，name是onClick，desc是(Landroid/view/View;)V；
-		        // 则满足修改条件onClick(Landroid/view/View;)V
+	        // 根据方法名+方法描述判断是否需要修改方法体；
+	        // 例如，当前遍历到View的onClick方法时，name是onClick，desc是(Landroid/view/View;)V；
+	        // 则满足修改条件onClick(Landroid/view/View;)V
 	            if ('onClick(Landroid/view/View;)V'.equals(name+desc) && interfaces.contains(methodCell.parent)) {
 	                try {
 	                    MethodVisitor methodVisitor = cv.visitMethod(access, name, desc, signature, exceptions);
