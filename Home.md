@@ -19,7 +19,7 @@ btnLogin.setOnClickListener(new View.OnClickListener() {
     @Override
     public void onClick(View v) {
     	...
-    	DATracker.getInstance().trackEvent(Constant.EVENT_LOGIN_METHOD);
+    	NPTracker.getInstance().trackEvent(Constant.EVENT_LOGIN_METHOD);
     }
 });
 ```
@@ -450,10 +450,222 @@ public interface TransformInput {
 }
 ```
 
-看接口方法可知，inputs 包含了 jar 包和目录。也就是说，`transform`方法可以遍历到源码目录中java类对应的class文件，也可以遍历到第三方jar包内的class文件，此时不注入代码更待何时呢？如下图所示，我们可以分别遍历源码目录&jar包，对满足修改条件的class文件或jar包进行修改，将修改后的文件输出：
+看接口方法可知，inputs 包含了 jar 包和目录。也就是说，`transform`方法可以遍历到源码目录中java类对应的class文件，也可以遍历到第三方jar包内的class文件。辛辛苦苦摸索到这里，想修改的class文件就在眼前了，此时不注入代码更待何时呢？如下图所示，我们可以分别遍历源码目录&jar包，对满足修改条件的class文件或jar包进行修改，将修改后的文件输出：
 
 ![遍历目录](http://nos.netease.com/knowledge/d9ac8092-c272-43dc-a5b3-f6aaabee2e70?imageView&thumbnail=980x0)
 
 ![遍历jar](http://nos.netease.com/knowledge/de520170-0dee-43ff-82e1-5355e279165d?imageView&thumbnail=980x0)
 
-## 如何修改字节码?
+## ASM实现无埋点
+
+通过前面的分析，我们已经知道在哪里修改class文件了，然后发现又走不下去了，class文件怎么修改呢？难道我们要自己手动编写字节码指令修改二进制文件？好在有ASM这个库，至于ASM语法等知识并非本文的重点，所以，需要学习或温习的请猛戳系列博文：
+
+- [深入字节码 -- 使用 ASM 实现 AOP](https://my.oschina.net/u/1166271/blog/162796)
+- [深入字节码 -- 玩转 ASM-Bytecode](https://my.oschina.net/u/1166271/blog/163550)
+- [深入字节码 -- ASM 关键接口 ClassVisitor](https://my.oschina.net/u/1166271/blog/163637)
+- [深入字节码 -- ASM 关键接口 MethodVisitor](https://my.oschina.net/u/1166271/blog/220011)
+
+本文只讨论无埋点插件中涉及的部分。
+
+### ASM关键知识点
+
+ASM被称为是类的扫描器，它可以扫描到组成一个类的各个结构：
+
+- 描述类访问控制权限，类名，父类，接口和注解
+- 每个被声明的成员变量，同样包括访问控制权限、名称、类型、注解
+- 方法及构造函数，包括访问控制权限，名称、名称、返回值类型、参数类型、注解等；同时还包含方法体
+
+ASM对class的生成和转换是基于ClassVisitor抽象类的，该类的每个方法都对应class的一个结构，它的完整接口如下：
+
+![ClassVisitor](http://nos.netease.com/knowledge/16bdba74-9e00-44d7-8618-32e838b248ed) 
+
+下面重点介绍我们需要用到的几个方法：
+
+- void visit(int version, int access, String name,
+                          String signature, String superName, String[] interfaces)
+
+	该方法是当扫描类时第一个访问的方法。各参数代表的含义是：类版本、修饰符、类名、泛型信息、继承的父类、实现的接口。我们只需关心继承的父类和实现的接口，当执行到 visit 方法时，可以通过全局变量保存继承的父类和实现的接口信息。代码示例如下：
+	
+	```java
+	static class MethodFilterClassVisitor extends ClassVisitor {
+	        private String superName
+	        private String[] interfaces
+	        private ClassVisitor classVisitor
+	
+	        public MethodFilterClassVisitor(
+	                final ClassVisitor cv) {
+	            super(Opcodes.ASM5, cv);
+	            this.classVisitor = cv
+	        }
+	
+	        @Override
+	        public void visit(int version, int access, String name,
+	                          String signature, String superName, String[] interfaces) {
+	            Log.logEach('* visit *', Log.accCode2String(access), name, signature, superName, interfaces);
+	            this.superName = superName
+	            // 记录该类实现了哪些接口
+	            this.interfaces = interfaces
+	            super.visit(version, access, name, signature, superName, interfaces);
+	        }
+	}
+	```
+
+- MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions)
+
+	当扫描器扫描到类的方法时调用该方法。各参数代表的含义是：修饰符、方法名、方法签名、泛型信息、抛出的异常。其中，方法签名的格式如下：(参数列表)返回值类型；例如`void onClick(View v)`的方法签名为`(Landroid/view/View;)V`。
+
+- visitEnd()
+
+	当扫描器完成类扫描时才会调用该方法。
+
+
+当ASM的ClassReader读取到Method时就转入MethodVisitor接口处理。方法的定义，以及方法中指令的定义都会通过MethodVisitor接口通知给程序。MethodVisitor的具体实现由ClassVisitor的visitMethod返回值指定。下面是MethodVisitor接口的所有方法定义：
+
+![MethodVisitor](http://nos.netease.com/knowledge/70b324c4-7c5e-4229-b6aa-8bc07eae6b15) 
+
+由于我们的无埋点目前只支持在方法体头部或尾部插入埋点代码，因此我们只需关心下面两个方法：
+
+- visitCode()
+
+	表示ASM开始扫描这个方法。
+	
+- visitEnd()
+
+	表示方法输出完毕。
+
+### ASM-Bytecode工具
+
+由于 JVM 对字节码十分敏感，修改过程中稍微有一丝错误都会导致虚拟机错误，而想要排查错误却是一件比较困难的事情。因此不建议大家手动编写ASM 代码，而是借助 ASM-Bytecode 工具。
+
+ASM-Bytecode 是一个Eclipse插件，插件的地址请戳[ASM-Bytecode](http://andrei.gmxhome.de/bytecode/links.html)。
+
+也可通过Eclipse Marketplace安装（推荐）
+
+![Eclipse Marketplace安装插件](http://nos.netease.com/knowledge/949a46e9-1e3d-452a-a21d-21e855801492)
+
+插件效果如下：
+
+ ![ASM-Bytecode](http://nos.netease.com/knowledge/4cd8e8cf-1ecf-48a8-b7b9-543100fe56ae?imageView&thumbnail=980x0) 
+
+
+### ASM无埋点实例
+
+比如我们希望向View的onClick方法里插入自定义的代码：
+
+```java
+com.codelessda.demo.PluginAgent.onClick(v);
+```
+
+假设插入前是这样子的：
+
+```java
+public class MainActivity extends AppCompatActivity implements
+        View.OnClickListener{
+	@Override
+	public void onClick(View v) {
+	
+	}
+}
+```
+
+插入后的期望代码：
+
+```java
+package com.codelessda.demo;
+
+public class MainActivity extends AppCompatActivity implements
+        View.OnClickListener{
+	@Override
+	public void onClick(View v) {
+		PluginAgent.onClick(var1);
+	}
+}
+```
+
+最便捷的方法是，使用 ASM-Bytecode 工具将插入后的期望代码翻译成 ASM 代码：
+
+```java
+mv.visitVarInsn(ALOAD, 1);
+mv.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
+mv.visitInsn(RETURN);
+mv.visitMaxs(1, 2);
+mv.visitEnd();
+```
+
+从而得到
+
+```java
+com.codelessda.demo.PluginAgent.onClick(v);
+```
+
+对应的 ASM 代码语句如下
+
+```java
+mv.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
+```
+
+然后，使用 ClassVisitor 扫描源码class文件（当然也包含MainActivity.class啦），将该语句插到`void onClick(View v)`方法体头部。具体操作请留意代码注释：
+
+```java
+static class MethodFilterClassVisitor extends ClassVisitor {
+        private String superName
+        private String[] interfaces
+        private ClassVisitor classVisitor
+
+        public MethodFilterClassVisitor(
+                final ClassVisitor cv) {
+            super(Opcodes.ASM5, cv);
+            this.classVisitor = cv
+        }
+
+        @Override
+        public void visit(int version, int access, String name,
+                          String signature, String superName, String[] interfaces) {
+            Log.logEach('* visit *', Log.accCode2String(access), name, signature, superName, interfaces);
+            this.superName = superName
+            // 记录该类实现了哪些接口
+            this.interfaces = interfaces
+            super.visit(version, access, name, signature, superName, interfaces);
+        }
+
+		@Override
+		public MethodVisitor visitMethod(int access, String name,
+	                                     String desc, String signature, String[] exceptions) {
+	        MethodVisitor myMv = null;
+	        if (interfaces != null && interfaces.length > 0) {
+		        // 根据方法名+方法描述判断是否需要修改方法体；
+		        // 例如，当前遍历到View的onClick方法时，name是onClick，desc是(Landroid/view/View;)V；
+		        // 则满足修改条件onClick(Landroid/view/View;)V
+	            if ('onClick(Landroid/view/View;)V'.equals(name+desc) && interfaces.contains(methodCell.parent)) {
+	                try {
+	                    MethodVisitor methodVisitor = cv.visitMethod(access, name, desc, signature, exceptions);
+	                    myMv = new MethodLogVisitor(methodVisitor) {
+	                        @Override
+	                        void visitCode() {
+	                            super.visitCode();
+	                            // 在方法体开头插入自定义埋点代码
+	                            methodVisitor.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
+	                        }
+	                    }
+	                } catch (Exception e) {
+	                    e.printStackTrace();
+	                    myMv = null
+	                }
+	            }
+	
+	        }
+	
+	        if (myMv != null) {
+	            return myMv;
+	        } else {
+	            return cv.visitMethod(access, name, desc, signature, exceptions);
+	        }
+	    }
+}
+```
+
+总结一下上面的例子，就是当一个`Activity`或`Fragment`实现了`View$OnClickListener`接口，使用插件遍历到该`Activity`或`Fragment`字节码中的`onClick(View v)`时，向该方法中插入`com.codelessda.demo.PluginAgent.onClick(v)`。`com.codelessda.demo.PluginAgent中的onClick(View v)`方法即是您想要注入到点击事件响应onClick中的代码。
+
+上面只是简化版的例子，完整项目代码要比这个复杂和丰富一些，有兴趣欢迎fork[插件GitHub项目](https://github.com/nailperry-zd/CodelessDA-Gradle-Plugin)查看完整代码。
+
+分析到这里，不知道大家清楚了没，如果还有疑问或者有好的建议，可以在[插件GitHub项目](https://github.com/nailperry-zd/CodelessDA-Gradle-Plugin)下面提issue，就酱。
