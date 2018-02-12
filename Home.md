@@ -19,7 +19,7 @@ btnLogin.setOnClickListener(new View.OnClickListener() {
     @Override
     public void onClick(View v) {
     	...
-		DATracker.getInstance().trackEvent(Constant.EVENT_LOGIN_METHOD);
+	DATracker.getInstance().trackEvent(Constant.EVENT_LOGIN_METHOD);
     }
 });
 ```
