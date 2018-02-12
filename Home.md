@@ -635,7 +635,8 @@ public class MethodFilterClassVisitor extends ClassVisitor {
             // 根据方法名+方法描述判断是否需要修改方法体；
             // 例如，当前遍历到View的onClick方法时，name是onClick，desc是(Landroid/view/View;)V；
             // 则满足修改条件onClick(Landroid/view/View;)V
-            if ('onClick(Landroid/view/View;)V' == (name + desc) && interfaces.contains(methodCell.parent)) {
+            // 当第一个条件满足后，还需进一步判断当前类是否实现了View$OnClickListener接口
+            if ('onClick(Landroid/view/View;)V' == (name + desc) && interfaces.contains('android/view/View$OnClickListener')) {
                 try {
                     MethodVisitor methodVisitor = cv.visitMethod(access, name, desc, signature, exceptions);
                     myMv = new MethodLogVisitor(methodVisitor) {
