@@ -1,5 +1,3 @@
-# 应用于Android无埋点的Gradle插件解析
-
 自定义插件涉及到几个知识点，比如Gradle构建工具、Groovy语法、Gradle插件开发流程等等。这些知识我就默认大家都知道了。想学习或温习的可以参考：
 
 - [深入理解 Android 之 Gradle](http://wiki.jikexueyuan.com/project/deep-android-gradle/)
@@ -32,23 +30,23 @@ btnLogin.setOnClickListener(new View.OnClickListener() {
 
 目录结构示意如下：
 
- ![插件工程目录](http://nos.netease.com/knowledge/19648cce-e111-4d26-b17a-1b17d66ef18c) 
+ ![插件工程目录](http://upload-images.jianshu.io/upload_images/2965551-8adb681b8c6cdfd4?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240) 
  
 然后自定义Gradle插件类：
  
  ```java
- package com.codelessda.plugin
+ package com.codeless.plugin
 
 import com.android.build.gradle.BaseExtension
-import com.codelessda.plugin.utils.DataHelper
-import com.codelessda.plugin.utils.Log
+import com.codeless.plugin.utils.DataHelper
+import com.codeless.plugin.utils.Log
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 
 class InjectPluginImpl implements Plugin<Project> {
     @Override
     void apply(Project project) {
-        project.extensions.create('codelessdaConfig', InjectPluginParams)
+        project.extensions.create('codelessConfig', InjectPluginParams)
         registerTransform(project)
         ...
     }
@@ -60,9 +58,9 @@ class InjectPluginImpl implements Plugin<Project> {
 然后在app module的`build.gradle`中引入自定义插件：
 
 ```java
-apply plugin: com.codelessda.plugin.InjectPluginImpl
+apply plugin: com.codeless.plugin.InjectPluginImpl
 
-codelessdaConfig {
+codelessConfig {
     //this will determine the name of this plugin transform, no practical use.
     pluginName = 'myPluginTest'
     //turn this on to make it print help content, default value is true
@@ -81,7 +79,7 @@ codelessdaConfig {
 }
 ```
 
-可能有人对`apply plugin: com.codelessda.plugin.InjectPluginImpl`不是很理解，没关系，那下面这个呢：
+可能有人对`apply plugin: com.codeless.plugin.InjectPluginImpl`不是很理解，没关系，那下面这个呢：
 
 ```java
 apply plugin: 'com.android.library' <==如果是编译 Library，则加载此插件
@@ -90,30 +88,30 @@ apply plugin: 'com.android.application' <==如果是编译 Android APP，则加�
 
 Project 的 API 请戳 [Project](https://docs.gradle.org/current/javadoc/org/gradle/api/Project.html)。apply 其实是 Project 实现的 PluginAware 接口定义的:
 
- ![apply函数](http://nos.netease.com/knowledge/57d02549-4d36-4e3a-a1c7-d543d91630b6?imageView) 
+ ![apply函数](http://upload-images.jianshu.io/upload_images/2965551-806e07ffe347686b?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240) 
  
  apply函数接收多种参数，上述用法调用的其实是`void apply(Map<String,?> options)`：
  
-  ![apply plugin](http://nos.netease.com/knowledge/930337bb-34b6-4e32-bd13-5c1dd96094c7?imageView) 
+  ![apply plugin](http://upload-images.jianshu.io/upload_images/2965551-e8db808cd5787cff?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240) 
 
 plugin 作为Map Key，表示加载指定id的插件。
 
-回到`apply plugin: com.codelessda.plugin.InjectPluginImpl`，它表示加载id为`com.codelessda.plugin.InjectPluginImpl`的插件，也就是我们的自定义插件。
+回到`apply plugin: com.codeless.plugin.InjectPluginImpl`，它表示加载id为`com.codeless.plugin.InjectPluginImpl`的插件，也就是我们的自定义插件。
 
-`apply plugin: com.codelessda.plugin.InjectPluginImpl`这一行会导致直接执行`com.codelessda.plugin.InjectPluginImpl`插件的`void apply(Project project)`方法，传入app module的`build.gradle`对应的 Project 对象。
+`apply plugin: com.codeless.plugin.InjectPluginImpl`这一行会导致直接执行`com.codeless.plugin.InjectPluginImpl`插件的`void apply(Project project)`方法，传入app module的`build.gradle`对应的 Project 对象。
 
 >知识拓展：
 >
 >每一个`build.gradle`文件都会转换成一个 Project 对象。通过 Project 对象可以访问到`build.gradle`中的各种配置。
 
-拿到了app module的`build.gradle`对应的 Project 对象，自然就能通过 `project.codelessdaConfig`访问传入的一些配置项喽。例如：
+拿到了app module的`build.gradle`对应的 Project 对象，自然就能通过 `project.codelessConfig`访问传入的一些配置项喽。例如：
 
 ```java
 project.afterEvaluate {
-    Log.setQuiet(project.codelessdaConfig.keepQuiet);
-    Log.setShowHelp(project.codelessdaConfig.showHelp);
+    Log.setQuiet(project.codelessConfig.keepQuiet);
+    Log.setShowHelp(project.codelessConfig.showHelp);
     Log.logHelp();
-    if (project.codelessdaConfig.watchTimeConsume) {
+    if (project.codelessConfig.watchTimeConsume) {
         Log.info "watchTimeConsume enabled"
         project.gradle.addListener(new TimeListener())
     } else {
@@ -132,7 +130,7 @@ project.afterEvaluate {
 
 Transform的工作流程
 
-![Transform的工作流程](http://nos.netease.com/knowledge/9864d9c9-1c0a-472f-873e-c8cb06e047bd?imageView&thumbnail=980x0)
+![Transform的工作流程](http://upload-images.jianshu.io/upload_images/2965551-f289ae9bb2767f59?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240)
 
 Transform每次都是将一个输入进行处理，然后将处理结果输出，而输出的结果将会作为另一个Transform的输入。
 
@@ -450,9 +448,9 @@ public interface TransformInput {
 
 看接口方法可知，inputs 包含了 jar 包和目录。也就是说，`transform`方法可以遍历到源码目录中java类对应的class文件，也可以遍历到第三方jar包内的class文件。辛辛苦苦摸索到这里，想修改的class文件就在眼前了，此时不注入代码更待何时呢？如下图所示，我们可以分别遍历源码目录&jar包，对满足修改条件的class文件或jar包进行修改，将修改后的文件输出：
 
-![遍历目录](http://nos.netease.com/knowledge/d9ac8092-c272-43dc-a5b3-f6aaabee2e70?imageView&thumbnail=980x0)
+![遍历目录](http://upload-images.jianshu.io/upload_images/2965551-8fbc721014b870f2?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240)
 
-![遍历jar](http://nos.netease.com/knowledge/de520170-0dee-43ff-82e1-5355e279165d?imageView&thumbnail=980x0)
+![遍历jar](http://upload-images.jianshu.io/upload_images/2965551-b681b1d784a325f7?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240)
 
 ## ASM实现无埋点
 
@@ -474,7 +472,7 @@ ASM被称为是类的扫描器，它可以扫描到组成一个类的各个结�
 
 ASM对class的生成和转换是基于ClassVisitor抽象类的，该类的每个方法都对应class的一个结构，它的完整接口如下：
 
-![ClassVisitor](http://nos.netease.com/knowledge/16bdba74-9e00-44d7-8618-32e838b248ed) 
+![ClassVisitor](http://upload-images.jianshu.io/upload_images/2965551-946bc093032438df?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240) 
 
 下面重点介绍我们需要用到的几个方法：
 
@@ -518,7 +516,7 @@ ASM对class的生成和转换是基于ClassVisitor抽象类的，该类的每个
 
 当ASM的ClassReader读取到Method时就转入MethodVisitor接口处理。方法的定义，以及方法中指令的定义都会通过MethodVisitor接口通知给程序。MethodVisitor的具体实现由ClassVisitor的visitMethod返回值指定。下面是MethodVisitor接口的所有方法定义：
 
-![MethodVisitor](http://nos.netease.com/knowledge/70b324c4-7c5e-4229-b6aa-8bc07eae6b15) 
+![MethodVisitor](http://upload-images.jianshu.io/upload_images/2965551-1fa5eb20958e0481?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240) 
 
 由于我们的无埋点目前只支持在方法体头部或尾部插入埋点代码，因此我们只需关心下面两个方法：
 
@@ -538,11 +536,11 @@ ASM-Bytecode 是一个Eclipse插件，插件的地址请戳[ASM-Bytecode](http:/
 
 也可通过Eclipse Marketplace安装（推荐）
 
- ![Eclipse Marketplace安装插件](http://nos.netease.com/knowledge/d5a2a5f9-5b77-4ac2-bbd3-bfb388029fe3) 
+ ![Eclipse Marketplace安装插件](http://upload-images.jianshu.io/upload_images/2965551-7ec1811ddece1d17?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240) 
 
 插件效果如下：
 
- ![ASM-Bytecode](http://nos.netease.com/knowledge/4cd8e8cf-1ecf-48a8-b7b9-543100fe56ae?imageView&thumbnail=980x0) 
+ ![ASM-Bytecode](http://upload-images.jianshu.io/upload_images/2965551-d0016c4344e27291?imageMogr2/auto-orient/strip%7CimageView2/2/w/1240) 
 
 
 ### ASM无埋点实例
@@ -550,7 +548,7 @@ ASM-Bytecode 是一个Eclipse插件，插件的地址请戳[ASM-Bytecode](http:/
 比如我们希望向View的onClick方法里插入自定义的代码：
 
 ```java
-com.codelessda.demo.PluginAgent.onClick(v);
+com.codeless.tracker.PluginAgent.onClick(v);
 ```
 
 假设插入前是这样子的：
@@ -568,7 +566,7 @@ public class MainActivity extends AppCompatActivity implements
 插入后的期望代码：
 
 ```java
-package com.codelessda.demo;
+package com.codeless.demo;
 
 public class MainActivity extends AppCompatActivity implements
         View.OnClickListener{
@@ -583,7 +581,7 @@ public class MainActivity extends AppCompatActivity implements
 
 ```java
 mv.visitVarInsn(ALOAD, 1);
-mv.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
+mv.visitMethodInsn(INVOKESTATIC, "com/codeless/tracker/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
 mv.visitInsn(RETURN);
 mv.visitMaxs(1, 2);
 mv.visitEnd();
@@ -592,13 +590,13 @@ mv.visitEnd();
 从而得到
 
 ```java
-com.codelessda.demo.PluginAgent.onClick(v);
+com.codeless.tracker.PluginAgent.onClick(v);
 ```
 
 对应的 ASM 代码语句如下
 
 ```java
-mv.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
+mv.visitMethodInsn(INVOKESTATIC, "com/codeless/tracker/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
 ```
 
 然后，使用 ClassVisitor 扫描源码class文件（当然也包含MainActivity.class啦），将该语句插到`void onClick(View v)`方法体头部。具体操作请留意代码注释：
@@ -642,7 +640,7 @@ public class MethodFilterClassVisitor extends ClassVisitor {
                         void visitCode() {
                             super.visitCode();
                             // 在方法体开头插入自定义埋点代码
-                            methodVisitor.visitMethodInsn(INVOKESTATIC, "com/codelessda/demo/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
+                            methodVisitor.visitMethodInsn(INVOKESTATIC, "com/codeless/tracker/PluginAgent", "onClick", "(Landroid/view/View;)V", false);
                         }
                     }
                 } catch (Exception e) {
@@ -662,8 +660,8 @@ public class MethodFilterClassVisitor extends ClassVisitor {
 }
 ```
 
-总结一下上面的例子，就是当一个`Activity`或`Fragment`实现了`View$OnClickListener`接口，使用插件遍历到该`Activity`或`Fragment`字节码中的`onClick(View v)`时，向该方法中插入`com.codelessda.demo.PluginAgent.onClick(v)`。`com.codelessda.demo.PluginAgent中的onClick(View v)`方法即是您想要注入到点击事件响应onClick中的代码。
+总结一下上面的例子，就是当一个`Activity`或`Fragment`实现了`View$OnClickListener`接口，使用插件遍历到该`Activity`或`Fragment`字节码中的`onClick(View v)`时，向该方法中插入`com.codeless.tracker.PluginAgent.onClick(v)`。`com.codeless.tracker.PluginAgent中的onClick(View v)`方法即是您想要注入到点击事件响应onClick中的代码。
 
-上面只是简化版的例子，完整项目代码要比这个复杂和丰富一些，有兴趣欢迎fork[插件GitHub项目](https://github.com/nailperry-zd/CodelessDA-Gradle-Plugin)查看完整代码。
+上面只是简化版的例子，完整项目代码要比这个复杂和丰富一些，有兴趣欢迎fork[LazierTracker](https://github.com/nailperry-zd/LazierTracker)查看完整代码。
 
-分析到这里，不知道大家清楚了没，如果还有疑问或者有好的建议，可以在[插件GitHub项目](https://github.com/nailperry-zd/CodelessDA-Gradle-Plugin)下面提issue，就酱。
+分析到这里，不知道大家清楚了没，如果还有疑问或者有好的建议，可以在[LazierTracker](https://github.com/nailperry-zd/LazierTracker)下面提issue，就酱。
